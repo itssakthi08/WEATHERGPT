@@ -1,0 +1,313 @@
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Home - WeatherGPT</title>
+
+  <!-- Bootstrap CSS (this is the integration) -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+  <style>
+    body { background-color: #1d3b53; }
+  </style>
+</head>
+<body>
+
+  <!-- COMPONENT 1: Navbar -->
+  <nav class="navbar navbar-dark bg-dark">
+    <div class="container">
+      <span class="navbar-brand mb-0 h1">🌦️ WEATHER GPT</span>
+    </div>
+  </nav>
+
+  <div class="container py-4" style="max-width: 800px;">
+
+    <!-- COMPONENT 2: Input group (search box + button together) -->
+    <h4 class="text-white text-center">Enter Your Location :</h4>
+    <div class="input-group input-group-lg mb-3">
+      <input id="city" type="text" class="form-control" placeholder="e.g. Chennai">
+      <button class="btn btn-primary" onclick="getWeather()">Submit</button>
+    </div>
+
+    <!-- NEW: Second text box - any other queries from the user -->
+    <h4 class="text-white text-center mt-4">Any other queries?</h4>
+    <div class="input-group input-group-lg mb-2">
+      <input id="question" type="text" class="form-control"
+             placeholder="e.g. Can I go for a run? Do I need an umbrella?">
+      <button class="btn btn-success" onclick="askWeather()">Ask</button>
+    </div>
+    <div class="mb-2 text-center">
+      <button class="btn btn-outline-light btn-sm" onclick="quickAsk('Do I need an umbrella?')">Umbrella?</button>
+      <button class="btn btn-outline-light btn-sm" onclick="quickAsk('Is it good for a picnic?')">Picnic?</button>
+      <button class="btn btn-outline-light btn-sm" onclick="quickAsk('What should I wear?')">What to wear?</button>
+      <button class="btn btn-outline-light btn-sm" onclick="quickAsk('Can I go for a run?')">Run?</button>
+      <button class="btn btn-outline-light btn-sm" onclick="quickAsk('Is it safe to drive?')">Driving?</button>
+    </div>
+    <div id="answer" class="mb-3"></div>
+
+    <!-- COMPONENT 3: Spinner (shown while loading) -->
+    <div id="spinner" class="text-center text-white my-3" style="display: none;">
+      <div class="spinner-border text-light"></div>
+      <p>Loading...</p>
+    </div>
+
+    <p id="message" class="text-warning text-center"></p>
+
+    <!-- Everything below is hidden until we have data -->
+    <div id="result" style="display: none;">
+
+      <!-- COMPONENT 4: Card (current weather) -->
+      <div class="card text-center mb-3">
+        <div class="card-header" id="place"></div>
+        <div class="card-body">
+          <h1 class="display-3" id="temp"></h1>
+          <p class="card-text fs-4" id="condition"></p>
+          <div class="row">
+            <div class="col-4">Humidity<br><b id="humidity"></b></div>
+            <div class="col-4">Wind<br><b id="wind"></b></div>
+            <div class="col-4">Sunrise / Sunset<br><b id="sun"></b></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- COMPONENT 5: Alerts (rain and weather warnings) -->
+      <div class="card mb-3">
+        <div class="card-header">Rain alerts and warnings</div>
+        <div class="card-body" id="alerts"></div>
+      </div>
+
+      <!-- Card (hourly forecast) -->
+      <div class="card mb-3">
+        <div class="card-header">Hourly forecast (next 12 hours)</div>
+        <div class="card-body">
+          <div class="row g-2" id="hourly"></div>
+        </div>
+      </div>
+
+      <!-- Card (daily forecast) -->
+      <div class="card mb-3">
+        <div class="card-header">Daily forecast (7 days)</div>
+        <div class="card-body">
+          <div class="row g-2" id="daily"></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+<script>
+// Turns a weather code number into words
+function weatherName(code) {
+  if (code == 0) return "☀️ Sunny";
+  if (code <= 3) return "⛅ Cloudy";
+  if (code <= 48) return "🌫️ Fog";
+  if (code <= 67) return "🌧️ Rainy";
+  if (code <= 82) return "🌦️ Showers";
+  return "⛈️ Thunderstorm";
+}
+
+// Runs when the user clicks Submit
+async function getWeather() {
+  let cityName = document.getElementById("city").value;
+  if (cityName == "") return;
+
+  document.getElementById("message").innerText = "";
+  document.getElementById("result").style.display = "none";
+  document.getElementById("spinner").style.display = "block";
+
+  try {
+    // STEP 1: Find the city's latitude and longitude
+    let geoUrl = "https://geocoding-api.open-meteo.com/v1/search?name=" + cityName;
+    let geoResponse = await fetch(geoUrl);
+    let geoData = await geoResponse.json();
+
+    if (!geoData.results) {
+      document.getElementById("spinner").style.display = "none";
+      document.getElementById("message").innerText = "City not found. Try again.";
+      return;
+    }
+
+    let lat = geoData.results[0].latitude;
+    let lon = geoData.results[0].longitude;
+
+    // STEP 2: Get the weather for that location
+    let weatherUrl = "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon
+      + "&timezone=auto"
+      + "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m"
+      + "&hourly=temperature_2m,precipitation_probability"
+      + "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset";
+    let weatherResponse = await fetch(weatherUrl);
+    let data = await weatherResponse.json();
+
+    // STEP 3: Current weather
+    document.getElementById("place").innerText = geoData.results[0].name + ", " + geoData.results[0].country;
+    document.getElementById("temp").innerText = data.current.temperature_2m + "°C";
+    document.getElementById("condition").innerText = weatherName(data.current.weather_code);
+    document.getElementById("humidity").innerText = data.current.relative_humidity_2m + "%";
+    document.getElementById("wind").innerText = data.current.wind_speed_10m + " km/h";
+    document.getElementById("sun").innerText = data.daily.sunrise[0].slice(11) + " / " + data.daily.sunset[0].slice(11);
+
+    // STEP 4: Hourly forecast (each hour is a Bootstrap column)
+    let hourlyText = "";
+    for (let i = 0; i < 12; i++) {
+      hourlyText += "<div class='col-4 col-md-2 text-center'>"
+        + "<div class='border rounded p-2'>"
+        + data.hourly.time[i].slice(11) + "<br>"
+        + "<b>" + data.hourly.temperature_2m[i] + "°</b><br>"
+        + "💧" + data.hourly.precipitation_probability[i] + "%"
+        + "</div></div>";
+    }
+    document.getElementById("hourly").innerHTML = hourlyText;
+
+    // STEP 5: Daily forecast (each day is a Bootstrap column)
+    let dailyText = "";
+    for (let i = 0; i < 7; i++) {
+      dailyText += "<div class='col-6 col-md-4 col-lg-3'>"
+        + "<div class='border rounded p-2 text-center'>"
+        + data.daily.time[i] + "<br>"
+        + "<b>" + data.daily.temperature_2m_max[i] + "° / " + data.daily.temperature_2m_min[i] + "°</b><br>"
+        + "💧" + data.daily.precipitation_probability_max[i] + "%"
+        + "</div></div>";
+    }
+    document.getElementById("daily").innerHTML = dailyText;
+
+    // STEP 6: Alerts (Bootstrap alert boxes)
+    let alertText = "";
+    if (data.daily.precipitation_probability_max[0] >= 60) {
+      alertText += "<div class='alert alert-info'>☔ Rain alert: take an umbrella today</div>";
+    }
+    if (data.current.weather_code >= 95) {
+      alertText += "<div class='alert alert-danger'>⛈️ Thunderstorm warning</div>";
+    }
+    if (data.current.wind_speed_10m >= 40) {
+      alertText += "<div class='alert alert-warning'>💨 Strong wind warning</div>";
+    }
+    if (data.current.temperature_2m >= 38) {
+      alertText += "<div class='alert alert-danger'>🥵 Heat warning</div>";
+    }
+    if (alertText == "") {
+      alertText = "<div class='alert alert-success mb-0'>No alerts right now.</div>";
+    }
+    document.getElementById("alerts").innerHTML = alertText;
+
+    document.getElementById("spinner").style.display = "none";
+    document.getElementById("result").style.display = "block";
+
+  } catch (error) {
+    document.getElementById("spinner").style.display = "none";
+    document.getElementById("message").innerText = "Could not load weather. Check your internet.";
+  }
+}
+</script>
+
+<!-- NEW: Ask box logic (reads the weather already shown on the page) -->
+<script>
+function readWeatherFromPage() {
+  let temp = parseFloat(document.getElementById("temp").innerText);
+  let humidity = parseFloat(document.getElementById("humidity").innerText);
+  let wind = parseFloat(document.getElementById("wind").innerText);
+  let condition = document.getElementById("condition").innerText;
+
+  // Rain chance: today's value from the daily card, highest value from the hourly card
+  let todayRain = 0;
+  let firstDay = document.querySelector("#daily .border");
+  if (firstDay) {
+    let m = firstDay.innerText.match(/(\d+)%/);
+    if (m) todayRain = parseInt(m[1]);
+  }
+  let hourlyRain = 0;
+  document.querySelectorAll("#hourly .border").forEach(function (box) {
+    let m = box.innerText.match(/(\d+)%/);
+    if (m) hourlyRain = Math.max(hourlyRain, parseInt(m[1]));
+  });
+
+  return { temp: temp, humidity: humidity, wind: wind, condition: condition,
+           todayRain: todayRain, hourlyRain: hourlyRain };
+}
+
+function has(q, words) {
+  return words.some(function (w) { return q.indexOf(w) !== -1; });
+}
+
+function answerFor(question, w) {
+  let q = question.toLowerCase();
+  let stormy = w.condition.indexOf("Thunderstorm") !== -1;
+  let rainy = w.hourlyRain >= 50 || w.todayRain >= 60 || stormy || w.condition.indexOf("Rain") !== -1;
+
+  if (has(q, ["umbrella", "rain", "wet", "shower"])) {
+    if (rainy) return ["info", "☔ Yes, take an umbrella. Rain chance is up to " + Math.max(w.todayRain, w.hourlyRain) + "% today."];
+    return ["success", "🌤️ Probably not needed. Rain chance is only " + w.todayRain + "% today."];
+  }
+  if (has(q, ["picnic", "outdoor", "outside", "park", "beach", "walk", "trip", "match", "game"])) {
+    if (stormy) return ["danger", "⛈️ Not a good idea. There is a thunderstorm in the area."];
+    if (rainy) return ["warning", "🌧️ Risky. Rain is likely, so keep a backup plan."];
+    if (w.temp >= 36) return ["warning", "🥵 It is very hot (" + w.temp + "°C). Go early morning or evening and carry water."];
+    if (w.wind >= 40) return ["warning", "💨 Quite windy (" + w.wind + " km/h). Outdoor plans may be uncomfortable."];
+    return ["success", "😀 Looks good for outdoor plans. " + w.temp + "°C with low rain chance."];
+  }
+  if (has(q, ["wear", "jacket", "sweater", "clothes", "dress", "cold", "hot", "warm"])) {
+    if (w.temp >= 35) return ["warning", "👕 Light cotton clothes, a cap and sunglasses. It is " + w.temp + "°C."];
+    if (w.temp >= 25) return ["success", "👕 T-shirt weather at " + w.temp + "°C." + (rainy ? " Carry a raincoat too." : "")];
+    if (w.temp >= 15) return ["info", "🧥 A light jacket is a good idea at " + w.temp + "°C."];
+    return ["info", "🧣 Wear warm layers. It is only " + w.temp + "°C."];
+  }
+  if (has(q, ["run", "jog", "exercise", "workout", "gym", "cycle", "cycling", "sport", "football", "cricket"])) {
+    if (stormy || rainy) return ["warning", "🏃 Better to exercise indoors today because of rain or storm risk."];
+    if (w.temp >= 35) return ["warning", "🥵 Too hot for a hard workout (" + w.temp + "°C). Try early morning or late evening."];
+    if (w.humidity >= 85) return ["warning", "💦 Very humid (" + w.humidity + "%). Go easy and drink plenty of water."];
+    return ["success", "🏃 Good conditions for exercise at " + w.temp + "°C."];
+  }
+  if (has(q, ["drive", "driving", "car", "bike", "ride", "travel", "road", "commute"])) {
+    if (stormy) return ["danger", "⛈️ Avoid driving if you can. Thunderstorm in the area."];
+    if (w.condition.indexOf("Fog") !== -1) return ["warning", "🌫️ Fog reduces visibility. Drive slowly with low-beam lights on."];
+    if (rainy) return ["warning", "🌧️ Roads may be slippery. Drive carefully and keep extra distance."];
+    return ["success", "🚗 Driving conditions look fine."];
+  }
+  if (has(q, ["sunscreen", "sun", "tan", "uv", "heat"])) {
+    if (w.temp >= 32 && w.condition.indexOf("Sunny") !== -1) return ["warning", "🕶️ Yes, use sunscreen and stay hydrated. It is " + w.temp + "°C and sunny."];
+    return ["info", "🧴 Sunscreen is a good habit, but the sun is not extreme right now."];
+  }
+  if (has(q, ["laundry", "dry", "clothes dry", "washing"])) {
+    if (rainy) return ["warning", "👚 Dry them indoors. Rain is likely."];
+    return ["success", "👚 Good drying weather. Humidity is " + w.humidity + "%."];
+  }
+  if (has(q, ["kite", "wind", "windy"])) {
+    if (w.wind >= 40) return ["warning", "💨 Strong wind at " + w.wind + " km/h. Too strong for kites."];
+    if (w.wind >= 12) return ["success", "🪁 Nice breeze at " + w.wind + " km/h. Good for kites."];
+    return ["info", "🍃 Very light wind at " + w.wind + " km/h."];
+  }
+  if (has(q, ["humid", "sticky", "sweat"])) {
+    return ["info", "💦 Humidity is " + w.humidity + "%." + (w.humidity >= 80 ? " It will feel sticky." : " It should feel comfortable.")];
+  }
+  return ["secondary", "🤔 I can help with: umbrella, picnic or outdoor plans, what to wear, running or exercise, driving, sunscreen, laundry, and wind. Try rephrasing your question."];
+}
+
+function askWeather() {
+  let question = document.getElementById("question").value.trim();
+  let box = document.getElementById("answer");
+  if (question == "") {
+    box.innerHTML = "<div class='alert alert-secondary mb-0'>Please type a question first.</div>";
+    return;
+  }
+  if (document.getElementById("result").style.display !== "block") {
+    box.innerHTML = "<div class='alert alert-warning mb-0'>Please enter your city above and click Submit first, then ask your question.</div>";
+    return;
+  }
+  let result = answerFor(question, readWeatherFromPage());
+  box.innerHTML = "<div class='alert alert-" + result[0] + " mb-0'>" + result[1] + "</div>";
+}
+
+function quickAsk(text) {
+  document.getElementById("question").value = text;
+  askWeather();
+}
+
+document.getElementById("question").addEventListener("keydown", function (e) {
+  if (e.key === "Enter") askWeather();
+});
+</script>
+
+<!-- Bootstrap JS (needed only for interactive components like modals and dropdowns) -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
